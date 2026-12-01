@@ -2,7 +2,7 @@ import Link from "next/link";
 import { store } from "@/lib/store";
 import { CLIENT_STATUSES, COMPANY_LABEL, statusOf } from "@/lib/types";
 import { tally, pct, fmtMinutes } from "@/lib/stats";
-import { QualityBar, RangeTabs, timeAgo } from "@/components/ui";
+import { QualityBar, RangeTabs, TallyTiles, timeAgo } from "@/components/ui";
 import { SyncButton } from "@/components/SyncButton";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +20,9 @@ export default async function Overview({ searchParams }: { searchParams: Promise
     .filter((c) => (c.status ?? "active") === status)
     .map((c) => ({ c, t: tally(leads.filter((l) => l.client_id === c.id)) }))
     .sort((a, b) => b.t.total - a.t.total);
+  // Totals across the clients on this tab (Active / Paused / Lost).
+  const ids = new Set(rows.map((r) => r.c.id));
+  const all = tally(leads.filter((l) => ids.has(l.client_id)));
 
   return (
     <div className="space-y-6">
@@ -47,6 +50,8 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           {status === "active" && <SyncButton label="Sync all" />}
         </div>
       </div>
+
+      {rows.length > 0 && <TallyTiles t={all} />}
 
       {rows.length === 0 ? (
         <div className="card py-12 text-center">
