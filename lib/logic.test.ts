@@ -99,7 +99,7 @@ test("multiple pins: inside the second pin is in area, distance names nearest pi
 test("multiple pins: outside every pin is bad", () => {
   const r = gradeLead(multi, { ...home, lat: 40.6, lng: -105.1, zip: "80517" });
   assert.equal(r.grade, "bad");
-  assert.match(r.reasons[0], /Outside service area .* from Boulder/);
+  assert.match(r.reasons[0], /^Outside all 2 pins: .*from Boulder \(10 mi radius\).*from Denver \(10 mi radius\)/);
 });
 test("incomplete address in area -> client setting", () => {
   const lead = { ...home, property_status: "incomplete" as const, sqft: null, roof_sqft: null };
@@ -141,3 +141,26 @@ test("home size falls back to footprint when living area is unknown", () => {
 });
 test("living area wins over footprint when both exist", () =>
   assert.equal(gradeLead(client, { ...home, sqft: 2200, footprint_sqft: 900 }).grade, "good"));
+
+test("checks every pin, not just the closest: inside a far big pin = good", () => {
+  const c: Client = {
+    ...client, target_zips: [],
+    areas: [
+      { label: "Small", lat: 39.7392, lng: -104.9903, radius_miles: 2 },   // closer center, tiny radius
+      { label: "Big", lat: 40.015, lng: -105.2705, radius_miles: 40 },    // farther center, big radius
+    ],
+  };
+  // ~5 mi from Small's center (outside it), ~20 mi from Big's (inside it)
+  const r = gradeLead(c, { ...home, lat: 39.80, lng: -105.05, zip: "80003" });
+  assert.equal(r.in_area, true);
+  assert.equal(r.grade, "good");
+  assert.equal(r.nearest_area, "Big");
+});
+test("can't place the lead on the map + pins exist -> not Bad on ZIP alone", () => {
+  const r = gradeLead(multi, { ...home, lat: null, lng: null, zip: "99999", property_status: "not_found" });
+  assert.notEqual(r.grade, "bad");
+});
+test("radius stored as text still works", () => {
+  const c = { ...multi, areas: multi.areas.map((a) => ({ ...a, radius_miles: String(a.radius_miles) as unknown as number })) };
+  assert.equal(gradeLead(c, { ...home, lat: 40.02, lng: -105.25, zip: "80302" }).grade, "good");
+});

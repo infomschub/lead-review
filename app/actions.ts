@@ -39,17 +39,22 @@ export async function saveClient(_: unknown, formData: FormData): Promise<{ erro
     if (!label) continue;
     const radius = radii[k];
     if (radius == null || radius <= 0) return { error: `Add a radius (miles) for the pin "${label}".` };
-    const same = prev?.areas?.find((a) => a.label === label);
-    const coords = parseLatLng(label) ?? (same ? { lat: same.lat, lng: same.lng } : null);
-    if (coords) {
-      areas.push({ label, ...coords, radius_miles: radius });
+    const typedCoords = parseLatLng(label);
+    if (typedCoords) {
+      areas.push({ label, ...typedCoords, radius_miles: radius, resolved: null });
+      continue;
+    }
+    // Reuse a pin already placed, unless it was saved before we recorded where Google put it.
+    const same = prev?.areas?.find((a) => a.label === label && a.resolved);
+    if (same) {
+      areas.push({ label, lat: same.lat, lng: same.lng, radius_miles: radius, resolved: same.resolved });
       continue;
     }
     if (!process.env.GOOGLE_MAPS_API_KEY)
       return { error: `Couldn't place "${label}": GOOGLE_MAPS_API_KEY isn't set. Paste the pin's coordinates instead (e.g. 39.7392, -104.9903).` };
     const g = await geocode(label);
     if (!g) return { error: `Couldn't place "${label}". Google said: ${lastGeocodeError ?? "no result"}. You can paste the pin's coordinates instead.` };
-    areas.push({ label, lat: g.lat, lng: g.lng, radius_miles: radius });
+    areas.push({ label, lat: g.lat, lng: g.lng, radius_miles: radius, resolved: g.formatted_address });
   }
 
   const ct = String(formData.get("company_type") ?? "");

@@ -25,26 +25,47 @@ export interface GradeResult {
   nearest_area: string | null;
 }
 
-/** In the area if the ZIP is listed OR the home is inside ANY pin's radius. Distance is to the closest pin. */
+/**
+ * In the area if the lead is inside ANY pin's radius, OR its ZIP is listed.
+ * Every pin is checked. `nearest` is the pin the lead matched (closest matching one),
+ * or, when it matched none, the closest pin. `pins` holds the distance to every pin for the reason text.
+ */
 export function checkArea(client: Client, lead: Pick<Lead, "lat" | "lng" | "zip">) {
   const zips = client.target_zips.map(zip5);
-  const pins = (client.areas ?? []).filter((a) => a.radius_miles > 0);
+  const allPins = (client.areas ?? []).filter((a) => Number(a.radius_miles) > 0);
+  const placed = lead.lat != null && lead.lng != null;
 
-  let distance: number | null = null;
-  let nearest: string | null = null;
-  let insidePin = false;
-  if (pins.length && lead.lat != null && lead.lng != null) {
-    for (const a of pins) {
-      const d = Math.round(haversineMiles(a.lat, a.lng, lead.lat, lead.lng) * 10) / 10;
-      if (d <= a.radius_miles) insidePin = true;
-      if (distance == null || d < distance) [distance, nearest] = [d, a.label];
-    }
-  }
-  if (!zips.length && !pins.length) return { in_area: true as boolean | null, distance, nearest };
+  const pins = placed
+    ? allPins
+        .map((a) => {
+          const radius = Number(a.radius_miles);
+          const d = Math.round(haversineMiles(Number(a.lat), Number(a.lng), lead.lat!, lead.lng!) * 10) / 10;
+          return { label: a.label, d, radius, inside: d <= radius };
+        })
+        .sort((x, y) => x.d - y.d)
+    : [];
+  const match = pins.find((p) => p.inside);
+  const ref = match ?? pins[0] ?? null;
+  const result = { distance: ref?.d ?? null, nearest: ref?.label ?? null, pins, zipsListed: zips.length > 0 };
+
+  if (!zips.length && !allPins.length) return { ...result, in_area: true as boolean | null };
 
   const zipOk = zips.length > 0 && !!lead.zip && zips.includes(zip5(lead.zip));
-  const unknown = !lead.zip && distance == null;
-  return { in_area: unknown ? null : zipOk || insidePin, distance, nearest };
+  if (zipOk || match) return { ...result, in_area: true as boolean | null };
+  // Pins exist but the lead couldn't be placed on the map: we can't say it's outside them.
+  if (allPins.length && !placed) return { ...result, in_area: null as boolean | null };
+  if (!lead.zip && !placed) return { ...result, in_area: null as boolean | null };
+  return { ...result, in_area: false as boolean | null };
+}
+
+/** "Outside all 3 pins: 12.3 mi from Denver, CO (10 mi radius) · 31 mi from Boulder, CO (15 mi radius)" */
+function outsideReason(area: ReturnType<typeof checkArea>, zip: string | null | undefined) {
+  const zipNote = area.zipsListed ? (zip ? `; ZIP ${zip} not on the list` : "; no ZIP") : "";
+  if (!area.pins.length) return `Outside service area (ZIP ${zip ?? "missing"} not on the list)`;
+  const list = area.pins.map((p) => `${p.d} mi from ${p.label} (${p.radius} mi radius)`).join(" · ");
+  return area.pins.length === 1
+    ? `Outside service area: ${list}${zipNote}`
+    : `Outside all ${area.pins.length} pins: ${list}${zipNote}`;
 }
 
 export function gradeLead(client: Client, lead: GradeInput): GradeResult {
@@ -54,15 +75,8 @@ export function gradeLead(client: Client, lead: GradeInput): GradeResult {
 
   const area = checkArea(client, lead);
   const base = { in_area: area.in_area, distance_miles: area.distance, nearest_area: area.nearest };
-  const pinName = (n: string | null) => (n ? ` from ${n}` : "");
 
-  if (area.in_area === false) {
-    bad.push(
-      area.distance != null
-        ? `Outside service area (${area.distance} mi${pinName(area.nearest)})`
-        : `Outside service area (ZIP ${lead.zip})`,
-    );
-  }
+  if (area.in_area === false) bad.push(outsideReason(area, lead.zip));
 
   // Missing or partial address: judge the area if we can place it, otherwise apply the client's setting.
   if (lead.property_status === "no_address" || lead.property_status === "incomplete" || !lead.address) {

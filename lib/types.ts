@@ -66,6 +66,8 @@ export interface Area {
   lat: number;
   lng: number;
   radius_miles: number;
+  /** Where Google placed a typed city/address (e.g. "Columbus, OH, USA"), so a wrong match is easy to spot. */
+  resolved?: string | null;
 }
 
 /**

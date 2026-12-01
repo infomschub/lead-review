@@ -4,6 +4,8 @@ import { useActionState, useState, useTransition } from "react";
 import { saveClient, testGhl } from "@/app/actions";
 import { PROPERTY_TYPES, type Client, type CompanyType } from "@/lib/types";
 
+type Placed = { lat: number; lng: number; resolved: string | null };
+
 let keySeq = 0;
 const nextKey = () => ++keySeq;
 
@@ -18,8 +20,13 @@ export function ClientForm({ client }: { client?: SafeClient }) {
   const types = client?.allowed_property_types?.length ? client.allowed_property_types : ["Single Family", "Townhouse"];
   const [kind, setKind] = useState<CompanyType>(client?.company_type ?? "roofing");
   const [pins, setPins] = useState(() => {
-    const saved = (client?.areas ?? []).map((a) => ({ key: nextKey(), label: a.label, radius: String(a.radius_miles) }));
-    return saved.length ? saved : [{ key: nextKey(), label: "", radius: "" }];
+    const saved = (client?.areas ?? []).map((a) => ({
+      key: nextKey(),
+      label: a.label,
+      radius: String(a.radius_miles),
+      placed: { lat: a.lat, lng: a.lng, resolved: a.resolved ?? null } as Placed | null,
+    }));
+    return saved.length ? saved : [{ key: nextKey(), label: "", radius: "", placed: null as Placed | null }];
   });
   const roof = kind !== "home_improvement";
   const home = kind !== "roofing";
@@ -107,7 +114,8 @@ export function ClientForm({ client }: { client?: SafeClient }) {
             <span />
           </div>
           {pins.map((p, k) => (
-            <div key={p.key} className="grid grid-cols-[1fr_6rem_2rem] gap-2 sm:grid-cols-[1fr_8rem_2rem]">
+            <div key={p.key}>
+            <div className="grid grid-cols-[1fr_6rem_2rem] gap-2 sm:grid-cols-[1fr_8rem_2rem]">
               <input
                 name="pin_label"
                 aria-label={`Pin ${k + 1} location`}
@@ -132,12 +140,32 @@ export function ClientForm({ client }: { client?: SafeClient }) {
                 ✕
               </button>
             </div>
+            {p.placed && (
+              <p className="mt-1 pl-1 text-xs text-stone-500">
+                Placed at{" "}
+                <a
+                  className="text-brand hover:underline"
+                  target="_blank"
+                  rel="noreferrer"
+                  href={`https://www.google.com/maps/search/?api=1&query=${p.placed.lat},${p.placed.lng}`}
+                >
+                  {p.placed.resolved ?? `${p.placed.lat.toFixed(4)}, ${p.placed.lng.toFixed(4)}`}
+                </a>
+                {!p.placed.resolved && !/^\s*\(?-?\d/.test(p.label) && " (save to check where Google puts it)"}
+              </p>
+            )}
+            </div>
           ))}
-          <button type="button" className="btn-ghost" onClick={() => setPins((all) => [...all, { key: nextKey(), label: "", radius: "" }])}>
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => setPins((all) => [...all, { key: nextKey(), label: "", radius: "", placed: null }])}
+          >
             + Add pin
           </button>
           <p className="hint">
-            For a dropped pin in Facebook, copy its coordinates (from Google Maps: right-click the spot → click the numbers) and paste them as{" "}
+            Check each &ldquo;Placed at&rdquo; line matches the Facebook location; a city without a state can land in the wrong
+            one (add the state, e.g. &ldquo;Columbus, GA&rdquo;). For a dropped pin in Facebook, copy its coordinates (from Google Maps: right-click the spot → click the numbers) and paste them as{" "}
             <span className="font-mono">lat, lng</span>.
           </p>
         </div>
