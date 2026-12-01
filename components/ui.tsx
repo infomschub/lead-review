@@ -65,9 +65,9 @@ export function QualityBar({ t }: { t: Tally }) {
   if (!t.total) return <div className="h-2 rounded-full bg-stone-100" />;
   return (
     <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={`${t.good} good, ${t.review} review, ${t.bad} bad`}>
-      <div className="bg-emerald-500" style={{ width: `${(t.good / t.total) * 100}%` }} />
-      <div className="bg-amber-400" style={{ width: `${(t.review / t.total) * 100}%` }} />
-      <div className="bg-red-500" style={{ width: `${(t.bad / t.total) * 100}%` }} />
+      <div style={{ background: "#0aac23", width: `${(t.good / t.total) * 100}%` }} />
+      <div style={{ background: "#fbb315", width: `${(t.review / t.total) * 100}%` }} />
+      <div style={{ background: "#dc3c3d", width: `${(t.bad / t.total) * 100}%` }} />
     </div>
   );
 }

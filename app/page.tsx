@@ -3,6 +3,8 @@ import { store } from "@/lib/store";
 import { CLIENT_STATUSES, COMPANY_LABEL, statusOf } from "@/lib/types";
 import { tally, pct, fmtMinutes } from "@/lib/stats";
 import { QualityBar, RangeTabs, TallyTiles, timeAgo } from "@/components/ui";
+import { LeadFunnel, LeadsPerDay, QualityDonut } from "@/components/Charts";
+import { finalGrade } from "@/lib/types";
 import { SyncButton } from "@/components/SyncButton";
 
 export const dynamic = "force-dynamic";
@@ -51,7 +53,20 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         </div>
       </div>
 
-      {rows.length > 0 && <TallyTiles t={all} />}
+      {rows.length > 0 && (
+        <>
+          <TallyTiles t={all} />
+          <div className="grid gap-4 lg:grid-cols-4">
+            <QualityDonut t={all} />
+            <LeadFunnel t={all} />
+            <LeadsPerDay
+              className="lg:col-span-2"
+              days={days}
+              points={leads.filter((l) => ids.has(l.client_id)).map((l) => ({ ts: l.lead_created_at, grade: finalGrade(l) }))}
+            />
+          </div>
+        </>
+      )}
 
       {rows.length === 0 ? (
         <div className="card py-12 text-center">

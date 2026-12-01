@@ -5,7 +5,8 @@ import { tally } from "@/lib/stats";
 import { TallyTiles, RangeTabs, timeAgo } from "@/components/ui";
 import { SyncButton } from "@/components/SyncButton";
 import { LeadsTable } from "@/components/LeadsTable";
-import { COMPANY_LABEL, checksHome, checksRoof, type Client } from "@/lib/types";
+import { BadReasons, LeadFunnel, LeadsPerDay, QualityDonut } from "@/components/Charts";
+import { COMPANY_LABEL, checksHome, checksRoof, finalGrade, type Client } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -77,6 +78,16 @@ export default async function ClientPage({
       </div>
 
       <TallyTiles t={t} />
+      <div className="grid gap-4 lg:grid-cols-3">
+        <QualityDonut t={t} />
+        <LeadFunnel t={t} />
+        <BadReasons leads={leads.map(({ grade, override_grade, reasons }) => ({ grade, override_grade, reasons }))} />
+        <LeadsPerDay
+          className="lg:col-span-3"
+          days={days}
+          points={leads.map((l) => ({ ts: l.lead_created_at, grade: finalGrade(l) }))}
+        />
+      </div>
       <LeadsTable leads={leads} clientId={id} clientName={client.name} companyType={client.company_type} />
     </div>
   );
